@@ -72,6 +72,10 @@ function showStep(number) {
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
   document.querySelector('#planner').scrollIntoView({ block: 'start', behavior: 'smooth' });
+
+  if(number <= 3){
+    saveDraft();
+  }
 }
 
 function validateTitle() {
@@ -101,6 +105,107 @@ function getFormValues() {
     priorityValue: form.querySelector('input[name="priority-value"]:checked').value
   };
 }
+
+const draftKey = "memo-plan-draft-v1";
+const draftStatus = document.querySelector("#draft-status");
+const draftDiscard = document.querySelector("#draft-discard");
+
+function getDraftValues() {
+  return {
+    ...getFormValues(),
+    title: titleInput.value,
+    nickname: nickNameInput.value,
+    step: currentStep
+  };
+}
+
+function hasDraftInput(draft) {
+  return Boolean(draft.title.trim() || draft.duration !== '10' || draft.priority || draft.step > 1);
+}
+
+function saveDraft() {
+  if (currentStep > 3 || planner.hidden) return;
+  const draft = getDraftValues();
+
+  if (!hasDraftInput(draft)) {
+    clearDraft();
+    return;
+  }
+
+  try {
+    sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    draftStatus.textContent = '작성 중인 메모를 임시 저장했습니다.';
+    draftDiscard.hidden = false;
+  } catch {
+    draftStatus.textContent = '작성 중인 메모를 임시 저장하지 못했습니다. 새로고침시 작성내용이 사라질 수 있습니다.';
+  }
+}
+
+form.addEventListener('input', saveDraft);
+form.addEventListener('change', saveDraft);
+
+function readDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey));
+    return draft && typeof draft.title === 'string' ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function restoreDraft() {
+  const draft = readDraft();
+  if (!draft) return false;
+
+  titleInput.value = draft.title.slice(0, 60);
+  titleCount.textContent = `${titleInput.value.length} / 60자`;
+  nickNameInput.value = String(draft.nickname || '').slice(0, 10);
+  nickNameCount.textContent = `${nickNameInput.value.length} / 10`;
+
+  const duration = durationValues.includes(draft.duration) ? draft.duration : '10';
+  durationRange.value = String(durationValues.indexOf(duration));
+  durationOutput.value = `${duration}일`;
+  priorityOption.checked = draft.priority === true;
+  const value = Object.prototype.hasOwnProperty.call(priorityNames, draft.priorityValue)
+    ? draft.priorityValue : 'medium';
+  form.elements.namedItem('priority-value').value = value;
+  syncPriorityOptions();
+  updateSummary();
+
+  const validStep = Number.isInteger(draft.step) && draft.step >= 1 && draft.step <= 3;
+  const step = validStep && titleInput.value.trim().length >= 2 ? draft.step : 1;
+  agreeCheck.checked = true;
+  handleAgreeChange();
+  planner.hidden = false;
+  showStep(step);
+  draftStatus.textContent = `작성 중인 메모를 불러왔습니다. ${step}단계에서 이어서 작성할 수 있습니다.`;
+  draftDiscard.hidden = false;
+  return true;
+}
+
+function clearDraft() {
+  try {
+    sessionStorage.removeItem(draftKey);
+    draftDiscard.hidden = true;
+    draftStatus.textContent = '';
+  } catch {
+    draftStatus.textContent = '작성 중인 메모를 임시 저장한 내용을 삭제하지 못했습니다.';
+  }
+}
+
+draftDiscard.addEventListener('click', () => {
+  if (isSubmitting) return;
+  clearDraft();
+  form.reset();
+  syncPriorityOptions();
+  titleError.textContent = '';
+  titleCount.textContent = '0 / 60자';
+  durationOutput.value = '10일';
+  titleInput.removeAttribute('aria-invalid');
+  updateSummary();
+  showStep(1);
+  draftStatus.textContent = '작성 중인 메모를 삭제하고 처음부터 작성할 수 있습니다.';
+});
 
 function priorityText(plan) {
   return plan.priority ? (priorityNames[plan.priorityValue] || '보통') : '설정 안 함';
@@ -152,6 +257,7 @@ function setSubmitState(state, message) {
   isSubmitting = state === 'loading';
   form.setAttribute('aria-busy', String(isSubmitting));
   saveButton.disabled = isSubmitting;
+  draftDiscard.disabled = isSubmitting;
   saveButton.textContent = isSubmitting ? '저장하는 중…' : '메모 저장하기';
   submitStatus.textContent = message;
   submitStatus.classList.toggle('is-success', state === 'success');
@@ -181,6 +287,7 @@ saveButton.addEventListener('click', () => {
       setSubmitState('error', '메모를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
       return;
     }
+    clearDraft();
     setSubmitState('success', '메모 저장이 완료되었습니다.');
     renderPlans();
     archiveStatus.textContent = `‘${plan.title}’ 메모를 저장했습니다.`;
@@ -190,6 +297,7 @@ saveButton.addEventListener('click', () => {
 });
 
 document.querySelector('#restart-button').addEventListener('click', () => {
+  clearDraft();
   form.reset();
   syncPriorityOptions();
   durationOutput.value = '10일';
@@ -484,6 +592,7 @@ const nickNameInput = document.querySelector('#nickName');
 const nickNameCount = document.querySelector('#nickNameCount');
 nickNameInput.addEventListener('input', () => {
   nickNameCount.textContent = `${nickNameInput.value.length} / 10`;
+  saveDraft();
 });
 
 const agreeCheck = document.querySelector('#agreeCheck');
@@ -513,7 +622,7 @@ document.querySelector('#recording-confirm').addEventListener('click', () => {
   if (!agreeCheck.checked) return;
   recordingDialog.close();
   planner.hidden = false;
-  showStep(1);
+  if (!restoreDraft()) showStep(1);
 });
 
 const subscribeForm = document.querySelector('#subscribeForm');
@@ -536,3 +645,4 @@ subscribeForm.addEventListener('submit', event => {
 
 handleAgreeChange();
 renderPlans();
+restoreDraft();
