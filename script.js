@@ -20,6 +20,8 @@ const menuToggle = document.querySelector('#menu-toggle');
 const mainNav = document.querySelector('#main-nav');
 const filterButtons = document.querySelectorAll('.filter-button');
 let currentFilter = 'all';
+const memoSearch = document.querySelector('#memo-search');
+const memoSearchClear = document.querySelector('#memo-search-clear');
 
 
 
@@ -205,6 +207,7 @@ draftDiscard.addEventListener('click', () => {
   updateSummary();
   showStep(1);
   draftStatus.textContent = '작성 중인 메모를 삭제하고 처음부터 작성할 수 있습니다.';
+  titleInput.focus();
 });
 
 function priorityText(plan) {
@@ -288,6 +291,10 @@ saveButton.addEventListener('click', () => {
       return;
     }
     clearDraft();
+    currentFilter = 'active';
+    memoSearch.value = '';
+
+
     setSubmitState('success', '메모 저장이 완료되었습니다.');
     renderPlans();
     archiveStatus.textContent = `‘${plan.title}’ 메모를 저장했습니다.`;
@@ -366,10 +373,11 @@ navLinks.forEach((link) => {
 });
 
 function getVisiblePlans() {
+  const keyword = memoSearch.value.trim().toLowerCase();
   return plans.filter((plan) => {
-    if(currentFilter === 'all') return true;
-    if(currentFilter === 'canceled') return plan.canceled;
-    return !plan.canceled;
+    const matchesStatus = currentFilter === 'all' ||
+      (currentFilter === 'canceled' ? plan.canceled : !plan.canceled);
+    return matchesStatus && plan.title.toLowerCase().includes(keyword);
   });
 }
 
@@ -423,6 +431,13 @@ function createPlanCard(plan) {
 }
 
 function renderPlans() {
+  memoSearchClear.disabled = memoSearch.value.length === 0;
+  filterButtons.forEach((item) => {
+    const selected = item.dataset.filter === currentFilter;
+    item.classList.toggle('is-active', selected);
+    item.setAttribute('aria-pressed', String(selected));
+  });
+
   const visiblePlans = getVisiblePlans();
   planList.replaceChildren();
   emptyState.hidden = visiblePlans.length !== 0;
@@ -433,12 +448,13 @@ function renderPlans() {
   const emptyAction = emptyState.querySelector('a');
 
   if (visiblePlans.length === 0) {
+    const searching = Boolean(memoSearch.value.trim());
     const filtered = currentFilter !== 'all';
-    emptyTitle.textContent = filtered ? '선택한 상태에 메모가 없습니다.' : '아직 저장한 메모가 없습니다.';
-    emptyDescription.textContent = filtered ? '다른 상태를 선택해 주세요.' : '첫 메모를 작성하면 이곳에서 볼 수 있습니다.';
+    emptyTitle.textContent = searching ? '검색 결과가 없습니다.' : filtered ? '선택한 상태에 메모가 없습니다.' : '아직 저장한 메모가 없습니다.';
+    emptyDescription.textContent = searching ? '다른 검색어를 입력하거나 검색을 초기화해 주세요.' : filtered ? '다른 상태를 선택해 주세요.' : '첫 메모를 작성하면 이곳에서 볼 수 있습니다.';
     emptyAction.hidden = false;
-    emptyAction.textContent = filtered ? '전체 보기' : '메모 만들러 가기';
-    emptyAction.href = filtered ? '#archive' : '#event-practice';
+    emptyAction.textContent = searching ? '검색 초기화' : filtered ? '전체 보기' : '메모 만들러 가기';
+    emptyAction.href = searching || filtered ? '#archive' : '#event-practice';
   }
 
   planCount.textContent = String(visiblePlans.length);
@@ -446,26 +462,37 @@ function renderPlans() {
   visiblePlans.forEach(plan => planList.append(createPlanCard(plan)));
 }
 
+function updateSearchResults() {
+  renderPlans();
+  const count = getVisiblePlans().length;
+  const filterName = [...filterButtons].find(button => button.dataset.filter === currentFilter).textContent.trim();
+  archiveStatus.textContent = memoSearch.value.trim()
+    ? `검색 결과 ${count}개가 표시됩니다.`
+    : count > 0
+      ? `${filterName} 메모 ${count}개가 표시됩니다.`
+      : `${filterName} 메모가 없습니다. 다른 조건을 선택해 보세요.`;
+}
+
+memoSearch.addEventListener('input', updateSearchResults);
+memoSearchClear.addEventListener('click', () => {
+  memoSearch.value = '';
+  updateSearchResults();
+  memoSearch.focus();
+});
+
 filterButtons.forEach((button) => {
   button.addEventListener('click', () => {
     currentFilter = button.dataset.filter;
-
-    filterButtons.forEach((item) => {
-      const selected = item === button;
-      item.classList.toggle('is-active', selected);
-      item.setAttribute('aria-pressed', String(selected));
-    });
-
-    renderPlans();
-    const count = getVisiblePlans().length;
-    const filterName = button.textContent.trim();
-    archiveStatus.textContent = count > 0
-      ? `${filterName} 메모 ${count}개가 표시됩니다.`
-      : `${filterName} 메모가 없습니다. 다른 조건을 선택해 보세요.`;
+    updateSearchResults();
   });
 });
 
 emptyState.querySelector('a').addEventListener('click', (event) => {
+  if (memoSearch.value.trim()) {
+    event.preventDefault();
+    memoSearchClear.click();
+    return;
+  }
   if (currentFilter === 'all') return;
   event.preventDefault();
   const allButton = document.querySelector('[data-filter="all"]');
