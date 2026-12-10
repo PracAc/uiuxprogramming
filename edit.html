@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>메모 수정 | MindStore</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="memo-data.js" defer></script>
+  <script src="edit.js" defer></script>
+</head>
+<body class="edit-page">
+  <a class="skip-link" href="#edit-main">본문 바로가기</a>
+  <header class="edit-header"><div class="container edit-header-inner"><a class="brand" href="index.html">MindStore</a><a id="edit-back" class="button button-secondary" href="index.html#archive">내 메모 목록</a></div></header>
+  <main id="edit-main" tabindex="-1" class="container edit-main">
+    <div class="section-heading"><div><p class="eyebrow">EDIT MEMO</p><h1>메모 수정</h1></div><p>제목과 본문, 기한, 중요도를 수정할 수 있습니다.</p></div>
+    <p id="edit-load-error" class="field-error" role="alert"></p>
+    <form id="memo-edit-form" class="planner-card edit-card" novalidate hidden>
+      <div class="field"><label for="edit-memo-title">메모 제목 <span class="required">필수</span></label><input id="edit-memo-title" type="text" maxlength="100" minlength="2" aria-describedby="edit-memo-error" required></div>
+      <div class="field"><label for="edit-memo-body">메모 본문 <span class="optional">선택</span></label><textarea id="edit-memo-body" maxlength="2000" rows="8" aria-describedby="edit-body-count"></textarea><p id="edit-body-count" class="field-count">0 / 2000자</p></div>
+      <div class="field"><label for="edit-memo-duration">메모 기한</label><select id="edit-memo-duration"><option value="5">5일</option><option value="10">10일</option><option value="15">15일</option></select><p id="edit-dday" class="field-help" aria-live="polite"></p></div>
+      <div class="field"><label for="edit-memo-priority">메모 중요도</label><select id="edit-memo-priority"><option value="none">설정 안 함</option><option value="low">낮음</option><option value="medium">보통</option><option value="high">높음</option></select></div>
+      <p id="edit-memo-error" class="field-error" role="alert"></p>
+      <div class="step-actions"><a id="memo-edit-cancel" class="button button-secondary" href="index.html#archive">취소</a><button class="button button-primary" type="submit">수정 저장</button></div>
+    </form>
+  </main>
+  <footer class="site-footer"><div class="container footer-inner"><strong>MindStore</strong><small>생각정리 서비스 · 수업용 프로토타입 · 2026</small></div></footer>
+</body>
+</html>

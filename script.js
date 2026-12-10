@@ -1,10 +1,11 @@
-const storageKey = 'mindstore-memos';
 const form = document.querySelector('#plan-form');
 const steps = [...document.querySelectorAll('.flow-step')];
 const progressItems = [...document.querySelectorAll('.progress-item')];
 const titleInput = document.querySelector('#presentation-title');
 const titleError = document.querySelector('#title-error');
 const titleCount = document.querySelector('#title-count');
+const bodyInput = document.querySelector('#memo-body');
+const bodyCount = document.querySelector('#body-count');
 const durationRange = document.querySelector('#duration-range');
 const durationOutput = document.querySelector('#duration-output');
 const priorityOption = document.querySelector('#priority-option');
@@ -13,8 +14,6 @@ const planList = document.querySelector('#plan-list');
 const emptyState = document.querySelector('#empty-state');
 const planCount = document.querySelector('#plan-count');
 const archiveStatus = document.querySelector('#archive-status');
-const durationValues = ['5', '10', '15'];
-const priorityNames = { low: '낮음', medium: '보통', high: '높음' };
 const navLinks = document.querySelectorAll('.main-nav a');
 const menuToggle = document.querySelector('#menu-toggle');
 const mainNav = document.querySelector('#main-nav');
@@ -22,31 +21,12 @@ const filterButtons = document.querySelectorAll('.filter-button');
 let currentFilter = 'all';
 const memoSearch = document.querySelector('#memo-search');
 const memoSearchClear = document.querySelector('#memo-search-clear');
+const memoSort = document.querySelector('#memo-sort');
 
 
-
-function readPlans() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
-    if (!Array.isArray(stored)) return [];
-    return stored.filter(plan => plan && (typeof plan.id === 'string' || typeof plan.id === 'number') && typeof plan.title === 'string')
-      .map(plan => ({
-        id: String(plan.id),
-        title: plan.title.slice(0, 100),
-        duration: durationValues.includes(String(plan.duration)) ? String(plan.duration) : '10',
-        priority: plan.priority === true,
-        priorityValue: Object.prototype.hasOwnProperty.call(priorityNames, plan.priorityValue) ? plan.priorityValue : 'medium',
-        createdAt: typeof plan.createdAt === 'string' ? plan.createdAt : '',
-        canceled: plan.canceled === true || plan.cancelled === true
-      }));
-  } catch {
-    return [];
-  }
-}
 
 let plans = readPlans();
 let currentStep = 1;
-let editingMemoId = null;
 let isSubmitting = false;
 const saveButton = document.querySelector('#save-plan');
 const submitStatus = document.querySelector('#submit-status');
@@ -60,7 +40,7 @@ function savePlans() {
   }
 }
 
-function showStep(number) {
+function showStep(number, moveFocus = true) {
   currentStep = number;
   steps.forEach(step => { step.hidden = Number(step.dataset.step) !== number; });
   progressItems.forEach((item, index) => {
@@ -72,8 +52,10 @@ function showStep(number) {
   });
   const heading = steps[number - 1].querySelector('h3');
   heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
-  document.querySelector('#planner').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (moveFocus) {
+    heading.focus({ preventScroll: true });
+    document.querySelector('#planner').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
 
   if(number <= 3){
     saveDraft();
@@ -102,6 +84,7 @@ function validateTitle() {
 function getFormValues() {
   return {
     title: titleInput.value.trim(),
+    body: bodyInput.value.trim(),
     duration: durationValues[Number(durationRange.value)],
     priority: priorityOption.checked,
     priorityValue: form.querySelector('input[name="priority-value"]:checked').value
@@ -116,13 +99,14 @@ function getDraftValues() {
   return {
     ...getFormValues(),
     title: titleInput.value,
+    body: bodyInput.value,
     nickname: nickNameInput.value,
     step: currentStep
   };
 }
 
 function hasDraftInput(draft) {
-  return Boolean(draft.title.trim() || draft.duration !== '10' || draft.priority || draft.step > 1);
+  return Boolean(draft.title.trim() || draft.body.trim() || draft.nickname.trim() || draft.duration !== '10' || draft.priority || draft.step > 1);
 }
 
 function saveDraft() {
@@ -155,11 +139,13 @@ function readDraft() {
   }
 }
 
-function restoreDraft() {
+function restoreDraft(moveFocus = true) {
   const draft = readDraft();
   if (!draft) return false;
 
   titleInput.value = draft.title.slice(0, 60);
+  bodyInput.value = typeof draft.body === 'string' ? draft.body.slice(0, 2000) : '';
+  bodyCount.textContent = `${bodyInput.value.length} / 2000자`;
   titleCount.textContent = `${titleInput.value.length} / 60자`;
   nickNameInput.value = String(draft.nickname || '').slice(0, 10);
   nickNameCount.textContent = `${nickNameInput.value.length} / 10`;
@@ -179,7 +165,7 @@ function restoreDraft() {
   agreeCheck.checked = true;
   handleAgreeChange();
   planner.hidden = false;
-  showStep(step);
+  showStep(step, moveFocus);
   draftStatus.textContent = `작성 중인 메모를 불러왔습니다. ${step}단계에서 이어서 작성할 수 있습니다.`;
   draftDiscard.hidden = false;
   return true;
@@ -202,6 +188,7 @@ draftDiscard.addEventListener('click', () => {
   syncPriorityOptions();
   titleError.textContent = '';
   titleCount.textContent = '0 / 60자';
+  bodyCount.textContent = '0 / 2000자';
   durationOutput.value = '10일';
   titleInput.removeAttribute('aria-invalid');
   updateSummary();
@@ -217,9 +204,14 @@ function priorityText(plan) {
 function updateSummary() {
   const values = getFormValues();
   document.querySelector('#summary-title').textContent = values.title;
+  document.querySelector('#summary-body').textContent = values.body || '작성하지 않음';
   document.querySelector('#summary-duration').textContent = `${values.duration}일`;
   document.querySelector('#summary-priority').textContent = priorityText(values);
 }
+
+bodyInput.addEventListener('input', () => {
+  bodyCount.textContent = `${bodyInput.value.length} / 2000자`;
+});
 
 titleInput.addEventListener('input', () => {
   titleCount.textContent = `${titleInput.value.length} / 60자`;
@@ -310,6 +302,7 @@ document.querySelector('#restart-button').addEventListener('click', () => {
   durationOutput.value = '10일';
   titleError.textContent = '';
   titleCount.textContent = '0 / 60자';
+  bodyCount.textContent = '0 / 2000자';
   titleInput.removeAttribute('aria-invalid');
   setSubmitState('idle', '');
   showStep(1);
@@ -374,11 +367,12 @@ navLinks.forEach((link) => {
 
 function getVisiblePlans() {
   const keyword = memoSearch.value.trim().toLowerCase();
-  return plans.filter((plan) => {
+  const filtered = plans.filter((plan) => {
     const matchesStatus = currentFilter === 'all' ||
       (currentFilter === 'canceled' ? plan.canceled : !plan.canceled);
     return matchesStatus && plan.title.toLowerCase().includes(keyword);
   });
+  return sortPlans(filtered, memoSort.value);
 }
 
 function createPlanCard(plan) {
@@ -406,6 +400,9 @@ function createPlanCard(plan) {
   card.lastElementChild.setAttribute('aria-hidden', 'true');
   card.append(createText('h3', 'plan-title', plan.title));
   card.append(createText('p', 'plan-meta', `${plan.duration}일 · 중요도 ${priorityText(plan)}`));
+  const days = daysRemaining(plan);
+  card.append(createText('span', `dday-badge${days !== null && days <= 0 && !plan.canceled ? ' is-due' : ''}`, ddayText(plan)));
+  if (plan.body) card.append(createText('p', 'memo-preview', plan.body));
 
   const actions = document.createElement('div');
   actions.className = 'plan-actions';
@@ -474,6 +471,7 @@ function updateSearchResults() {
 }
 
 memoSearch.addEventListener('input', updateSearchResults);
+memoSort.addEventListener('change', updateSearchResults);
 memoSearchClear.addEventListener('click', () => {
   memoSearch.value = '';
   updateSearchResults();
@@ -504,13 +502,6 @@ const planDialog = document.querySelector('#plan-dialog');
 document.querySelector('#dialog-close').addEventListener('click', () => planDialog.close());
 document.querySelector('#dialog-done').addEventListener('click', () => planDialog.close());
 
-const memoEditDialog = document.querySelector('#memo-edit-dialog');
-const memoEditForm = document.querySelector('#memo-edit-form');
-const editMemoTitle = document.querySelector('#edit-memo-title');
-const editMemoDuration = document.querySelector('#edit-memo-duration');
-const editMemoPriority = document.querySelector('#edit-memo-priority');
-const editMemoError = document.querySelector('#edit-memo-error');
-
 planList.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (!button || !planList.contains(button)) return;
@@ -520,6 +511,8 @@ planList.addEventListener('click', event => {
   if (button.dataset.action === 'open') {
     document.querySelector('#dialog-title').textContent = plan.title;
     document.querySelector('#dialog-status').textContent = plan.canceled ? '취소된 메모입니다.' : '저장된 메모입니다.';
+    document.querySelector('#dialog-body').textContent = plan.body || '작성하지 않음';
+    document.querySelector('#dialog-dday').textContent = ddayText(plan);
     document.querySelector('#dialog-duration').textContent = `${plan.duration}일`;
     document.querySelector('#dialog-priority').textContent = priorityText(plan);
     planDialog.showModal();
@@ -527,23 +520,23 @@ planList.addEventListener('click', event => {
   }
 
   if (button.dataset.action === 'edit') {
-    editingMemoId = plan.id;
-    editMemoTitle.value = plan.title;
-    editMemoDuration.value = plan.duration;
-    editMemoPriority.value = plan.priority ? plan.priorityValue : 'none';
-    editMemoError.textContent = '';
-    editMemoTitle.removeAttribute('aria-invalid');
-    memoEditDialog.showModal();
+    try {
+      sessionStorage.setItem('mindstore-edit-view', JSON.stringify({ filter: currentFilter, search: memoSearch.value, sort: memoSort.value }));
+    } catch {}
+    window.location.href = `edit.html?id=${encodeURIComponent(plan.id)}`;
     return;
   }
 
   if (button.dataset.action === 'toggle') {
     plan.canceled = !plan.canceled;
     const persisted = savePlans();
+    if (!persisted) {
+      plan.canceled = !plan.canceled;
+      archiveStatus.textContent = '메모 상태를 저장하지 못했습니다. 기존 상태를 유지합니다. 다시 시도해 주세요.';
+      return;
+    }
     renderPlans();
-    archiveStatus.textContent = persisted
-      ? `‘${plan.title}’ 메모를 ${plan.canceled ? '취소했습니다' : '복구했습니다'}.`
-      : '상태를 변경했지만 브라우저에 저장하지 못했습니다.';
+    archiveStatus.textContent = `‘${plan.title}’ 메모를 ${plan.canceled ? '취소했습니다' : '복구했습니다'}.`;
     const nextButton = [...planList.querySelectorAll('button[data-action="toggle"]')].find(item => item.dataset.id === plan.id);
     const selectedFilter = document.querySelector('.filter-button[aria-pressed="true"]');
     (nextButton || selectedFilter)?.focus();
@@ -552,43 +545,20 @@ planList.addEventListener('click', event => {
 
   if (button.dataset.action === 'delete') {
     if (!window.confirm(`‘${plan.title}’ 메모를 삭제하시겠습니까?`)) return;
+    const previousPlans = plans;
     plans = plans.filter(item => item.id !== plan.id);
     const persisted = savePlans();
+    if (!persisted) {
+      plans = previousPlans;
+      archiveStatus.textContent = '메모를 삭제하지 못했습니다. 기존 메모를 유지합니다. 다시 시도해 주세요.';
+      return;
+    }
     renderPlans();
-    archiveStatus.textContent = persisted ? '메모가 삭제되었습니다.' : '화면에서 삭제했지만 저장 공간 오류로 새로고침하면 복구될 수 있습니다.';
+    archiveStatus.textContent = '메모가 삭제되었습니다.';
     const selectedFilter = document.querySelector('.filter-button[aria-pressed="true"]');
     selectedFilter?.focus();
   }
 });
-
-memoEditForm.addEventListener('submit', event => {
-  event.preventDefault();
-  const title = editMemoTitle.value.trim();
-  if (title.length < 2) {
-    editMemoError.textContent = '메모 제목은 2자 이상 입력해 주세요.';
-    editMemoTitle.setAttribute('aria-invalid', 'true');
-    editMemoTitle.focus();
-    return;
-  }
-  const plan = plans.find(item => item.id === editingMemoId);
-  if (!plan) {
-    editMemoError.textContent = '수정할 메모를 찾을 수 없습니다.';
-    return;
-  }
-  editMemoTitle.removeAttribute('aria-invalid');
-  plan.title = title;
-  plan.duration = editMemoDuration.value;
-  plan.priority = editMemoPriority.value !== 'none';
-  plan.priorityValue = plan.priority ? editMemoPriority.value : 'medium';
-  const persisted = savePlans();
-  renderPlans();
-  memoEditDialog.close();
-  archiveStatus.textContent = persisted ? '메모가 수정되었습니다.' : '화면에서 수정했지만 브라우저 저장 공간에 반영하지 못했습니다.';
-});
-
-document.querySelector('#memo-edit-cancel').addEventListener('click', () => memoEditDialog.close());
-document.querySelector('#memo-edit-close').addEventListener('click', () => memoEditDialog.close());
-memoEditDialog.addEventListener('close', () => { editingMemoId = null; });
 
 const tabs = [...document.querySelectorAll('.tab')];
 const panels = [...document.querySelectorAll('.panel')];
@@ -606,13 +576,32 @@ tabs.forEach(tab => {
       panel.hidden = !active;
     });
   });
+  tab.addEventListener('keydown', event => {
+    const index = tabs.indexOf(tab);
+    let next;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    tabs[next].click();
+    tabs[next].focus();
+  });
 });
 
 const themeButton = document.querySelector('#themeButton');
-themeButton.addEventListener('click', () => {
-  const dark = document.body.classList.toggle('dark');
+function applyTheme(dark) {
+  document.body.classList.toggle('dark', dark);
   themeButton.textContent = dark ? '라이트 모드' : '다크 모드';
   themeButton.setAttribute('aria-pressed', String(dark));
+}
+
+try { applyTheme(sessionStorage.getItem('mindstore-theme') === 'dark'); } catch {}
+themeButton.addEventListener('click', () => {
+  const dark = !document.body.classList.contains('dark');
+  applyTheme(dark);
+  try { sessionStorage.setItem('mindstore-theme', dark ? 'dark' : 'light'); } catch {}
 });
 
 const nickNameInput = document.querySelector('#nickName');
@@ -670,6 +659,48 @@ subscribeForm.addEventListener('submit', event => {
   subscribeButton.disabled = true;
 });
 
+function restoreArchiveView() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('editReturn')) return false;
+  const id = params.get('id');
+  const saved = params.get('editReturn') === 'saved';
+  try {
+    const view = JSON.parse(sessionStorage.getItem('mindstore-edit-view') || 'null');
+    sessionStorage.removeItem('mindstore-edit-view');
+    if (view) {
+      if (['all', 'active', 'canceled'].includes(view.filter)) currentFilter = view.filter;
+      if (typeof view.search === 'string') memoSearch.value = view.search;
+      if (['newest', 'oldest', 'deadline', 'priority'].includes(view.sort)) memoSort.value = view.sort;
+    }
+  } catch {}
+  if (saved && !getVisiblePlans().some(plan => plan.id === id)) {
+    memoSearch.value = '';
+    currentFilter = 'all';
+  }
+  renderPlans();
+  archiveStatus.textContent = saved ? '메모가 수정되었습니다.' : '메모 수정을 취소했습니다.';
+  history.replaceState(null, '', 'index.html#archive');
+  requestAnimationFrame(() => {
+    document.querySelector('#archive').scrollIntoView({ block: 'start' });
+    const button = [...planList.querySelectorAll('button[data-action="edit"]')].find(item => item.dataset.id === id);
+    (button || memoSearch).focus({ preventScroll: true });
+  });
+  return true;
+}
+
 handleAgreeChange();
 renderPlans();
-restoreDraft();
+const returned = restoreArchiveView();
+restoreDraft(!returned && window.location.hash !== '#archive');
+window.addEventListener('pageshow', event => {
+  if (event.persisted) {
+    plans = readPlans();
+    renderPlans();
+  }
+});
+window.addEventListener('storage', event => {
+  if (event.key === storageKey || event.key === null) {
+    plans = readPlans();
+    renderPlans();
+  }
+});

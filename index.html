@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script src="memo-data.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -60,7 +61,7 @@
         <p>메모 정보를 입력하고 조건을 고른 뒤 저장합니다.</p>
       </div>
       <ol class="how-list">
-        <li><span class="how-number">01</span><h3>메모 정보</h3><p>메모 제목을 입력합니다.</p></li>
+        <li><span class="how-number">01</span><h3>메모 정보</h3><p>메모 제목과 본문을 입력합니다.</p></li>
         <li><span class="how-number">02</span><h3>메모 조건</h3><p>기한과 중요도를 설정합니다.</p></li>
         <li><span class="how-number">03</span><h3>저장과 관리</h3><p>내용을 확인하고 저장·수정·삭제합니다.</p></li>
       </ol>
@@ -140,6 +141,11 @@
               <p id="title-count" class="field-count">0 / 60자</p>
               <p id="title-error" class="field-error error-message" role="alert"></p>
             </div>
+            <div class="field">
+              <label for="memo-body">메모 본문 <span class="optional">선택</span></label>
+              <textarea id="memo-body" name="body" maxlength="2000" rows="5" placeholder="기억하고 싶은 내용을 입력하세요" aria-describedby="body-count"></textarea>
+              <p id="body-count" class="field-count">0 / 2000자</p>
+            </div>
             <div class="step-actions step-actions-end"><button id="info-next" class="button button-primary" type="button">조건 선택하기 <span aria-hidden="true">→</span></button></div>
           </div>
 
@@ -173,6 +179,7 @@
             <p class="step-description">내용을 확인한 뒤 저장하세요. 수정 버튼으로 돌아갈 수 있습니다.</p>
             <dl class="summary-list">
               <div><dt>메모 제목</dt><dd id="summary-title"></dd></div>
+              <div><dt>메모 본문</dt><dd id="summary-body" class="memo-full-body"></dd></div>
               <div><dt>메모 기한</dt><dd id="summary-duration"></dd></div>
               <div><dt>메모 중요도</dt><dd id="summary-priority"></dd></div>
             </dl>
@@ -205,6 +212,10 @@
         </div>
       </div>
 
+      <div class="memo-sort">
+        <label for="memo-sort">정렬 기준</label>
+        <select id="memo-sort"><option value="newest">최신순</option><option value="oldest">오래된순</option><option value="deadline">기한 임박순</option><option value="priority">중요도순</option></select>
+      </div>
       <div class="memo-filters" role="group" aria-label="메모 표시 범위">
         <button class="filter-button is-active"
         type="button" data-filter="all" aria-pressed="true">
@@ -239,7 +250,7 @@
 
   <dialog id="recording-dialog" class="app-dialog" aria-labelledby="recording-title" aria-describedby="recording-description">
     <h2 id="recording-title">프로토타입 이용 안내</h2>
-    <p id="recording-description">실제 녹음이나 서버 전송은 하지 않습니다. 메모 제목, 기한, 중요도는 이 브라우저에 저장됩니다.</p>
+    <p id="recording-description">실제 녹음이나 서버 전송은 하지 않습니다. 메모 제목, 본문, 기한, 중요도는 이 브라우저에 저장됩니다.</p>
     <div class="dialog-actions"><button id="recording-close" class="button button-secondary" type="button">돌아가기</button><button id="recording-confirm" class="button button-primary" type="button">확인하고 시작</button></div>
   </dialog>
 
@@ -247,21 +258,12 @@
     <div class="dialog-heading"><h2 id="dialog-title"></h2><button id="dialog-close" class="icon-button" type="button" aria-label="메모 상세 창 닫기">×</button></div>
     <p id="dialog-status" class="dialog-status"></p>
     <dl class="summary-list">
+      <div><dt>메모 본문</dt><dd id="dialog-body" class="memo-full-body"></dd></div>
       <div><dt>메모 기한</dt><dd id="dialog-duration"></dd></div>
+      <div><dt>남은 기한</dt><dd id="dialog-dday"></dd></div>
       <div><dt>메모 중요도</dt><dd id="dialog-priority"></dd></div>
     </dl>
     <div class="dialog-actions"><button id="dialog-done" class="button button-primary" type="button">확인</button></div>
-  </dialog>
-
-  <dialog id="memo-edit-dialog" class="app-dialog" aria-labelledby="memo-edit-heading">
-    <div class="dialog-heading"><h2 id="memo-edit-heading">메모 수정</h2><button id="memo-edit-close" class="icon-button" type="button" aria-label="메모 수정 창 닫기">×</button></div>
-    <form id="memo-edit-form" novalidate>
-      <div class="field"><label for="edit-memo-title">메모 제목</label><input id="edit-memo-title" type="text" maxlength="100" minlength="2" aria-describedby="edit-memo-error" required></div>
-      <div class="field"><label for="edit-memo-duration">메모 기한</label><select id="edit-memo-duration"><option value="5">5일</option><option value="10">10일</option><option value="15">15일</option></select></div>
-      <div class="field"><label for="edit-memo-priority">메모 중요도</label><select id="edit-memo-priority"><option value="none">설정 안 함</option><option value="low">낮음</option><option value="medium">보통</option><option value="high">높음</option></select></div>
-      <p id="edit-memo-error" class="field-error" role="alert"></p>
-      <div class="dialog-actions"><button id="memo-edit-cancel" class="button button-secondary" type="button">취소</button><button class="button button-primary" type="submit">수정 저장</button></div>
-    </form>
   </dialog>
 
   <footer class="site-footer"><div class="container footer-inner"><strong>MindStore</strong><small>생각정리 서비스 · 수업용 프로토타입 · 2026</small></div></footer>
